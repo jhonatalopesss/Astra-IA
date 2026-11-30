@@ -21,8 +21,10 @@ const save = () => {
 const cur = () => st.chats.find((c) => c.id === st.current);
 
 let busy = false, ctrl = null;
+let imageBusy = false;
 
 const API = (window.ASTRA_API_BASE || "") + "/api/chat";
+const IMAGE_API = (window.ASTRA_API_BASE || "") + "/api/images";
 
 /* ---------- configurações ---------- */
 
@@ -216,11 +218,28 @@ function msgHTML(m, i) {
     </div>`;
   }
 
+  const imageHTML =
+    typeof m.image === "string" &&
+    m.image.startsWith("https://")
+      ? `<div class="astra-generated-image">
+          <img
+            src="${esc(m.image)}"
+            alt="Imagem gerada pela ASTRA AI"
+            loading="lazy"
+            style="display:block;width:100%;max-width:520px;height:auto;border-radius:14px;margin-top:12px;"
+          >
+          <div style="margin-top:8px;">
+            <a href="${esc(m.image)}" target="_blank" rel="noopener noreferrer">Abrir imagem</a>
+          </div>
+        </div>`
+      : "";
+
   return `<div class="msg ai" data-i="${i}">
     <div class="av">${STAR}</div>
     <div class="mwrap">
       <div class="body">
         ${m.content ? md(m.content) : '<div class="dots"><i></i><i></i><i></i></div>'}
+        ${imageHTML}
       </div>
       <div class="acts">
         <button data-copy>Copiar resposta</button>
@@ -330,7 +349,6 @@ async function run(c) {
       },
       signal: ctrl.signal,
 
-      // Envia as mensagens e as configurações para o servidor
       body: JSON.stringify({
         messages: history,
         settings: {
@@ -410,6 +428,167 @@ async function run(c) {
   if (c.id === st.current) {
     renderChat(false);
   }
+}
+
+/* ---------- geração de imagens ---------- */
+
+// Cria a interface de imagens sem precisar alterar o index.html.
+function setupImageGenerator() {
+  const form = $("#form");
+  const sendButton = $("#send");
+
+  if (!form || !sendButton) return;
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "btn ghost";
+  toggle.textContent = "🎨 Gerar imagem";
+  toggle.style.marginRight = "6px";
+  toggle.title = "Criar uma imagem com a ASTRA AI";
+
+  sendButton.parentNode.insertBefore(toggle, sendButton);
+
+  const panel = document.createElement("section");
+  panel.id = "astraImagePanel";
+  panel.hidden = true;
+
+  panel.style.cssText = `
+    padding:14px;
+    margin:0 0 12px;
+    border:1px solid var(--line,#302448);
+    border-radius:14px;
+    background:var(--panel,#100d1b);
+  `;
+
+  panel.innerHTML = `
+    <div style="font-weight:700;margin-bottom:8px;">
+      🎨 Gerar imagem com ASTRA
+    </div>
+
+    <textarea
+      id="astraImagePrompt"
+      rows="3"
+      maxlength="1500"
+      placeholder="Descreva a imagem que você quer criar..."
+      style="box-sizing:border-box;width:100%;resize:vertical;padding:12px;border-radius:10px;border:1px solid var(--line,#302448);background:var(--bg,#07060d);color:var(--text,#f7f4ff);font:inherit;"
+    ></textarea>
+
+    <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">
+      <button type="button" id="astraGenerateImage" class="btn primary">
+        Gerar imagem
+      </button>
+      <button type="button" id="astraCloseImage" class="btn ghost">
+        Fechar
+      </button>
+      <span id="astraImageStatus" style="font-size:12px;color:var(--mute,#a39ab9);"></span>
+    </div>
+  `;
+
+  form.parentNode.insertBefore(panel, form);
+
+  toggle.addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+
+    if (!panel.hidden) {
+      $("#astraImagePrompt").focus();
+    }
+  });
+
+  $("#astraCloseImage").addEventListener("click", () => {
+    panel.hidden = true;
+  });
+
+  $("#astraGenerateImage").addEventListener("click", generateImage);
+}
+
+async function generateImage() {
+  if (imageBusy) return;
+
+  const promptEl = $("#astraImagePrompt");
+  const status = $("#astraImageStatus");
+  const button = $("#astraGenerateImage");
+
+  const prompt = promptEl.value.trim();
+
+  if (prompt.length < 3) {
+    toast("Descreva a imagem primeiro.");
+    promptEl.focus();
+    return;
+  }
+
+  imageBusy = true;
+  button.disabled = true;
+  button.textContent = "Gerando...";
+  status.textContent = "A ASTRA está criando sua imagem...";
+
+  try {
+    const response = await fetch(IMAGE_API, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ prompt })
+    });
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(result.error || `Erro ${response.status}`);
+    }
+
+    if (
+      result.ok !== true ||
+      typeof result.image !== "string" ||
+      !result.image.startsWith("https://")
+    ) {
+      throw new Error("A API não retornou uma imagem válida.");
+    }
+
+    const c = cur() || newChat();
+
+    c.messages.push({
+      role: "user",
+      content: "Gere uma imagem: " + prompt
+    });
+
+    c.messages.push({
+      role: "assistant",
+      content: "Aqui está a imagem que você pediu:",
+      image: result.image
+    });
+
+    if (c.messages.length === 2) {
+      c.title = ("Imagem: " + prompt).slice(0, 42);
+    }
+
+    save();
+    renderChat();
+
+    panelCloseAfterImage();
+
+    toast("Imagem gerada com sucesso!");
+
+  } catch (error) {
+    console.error("ASTRA imagem:", error);
+    status.textContent = error.message || "Erro ao gerar imagem.";
+    toast(error.message || "Não foi possível gerar a imagem.");
+
+  } finally {
+    imageBusy = false;
+    button.disabled = false;
+    button.textContent = "Gerar imagem";
+  }
+}
+
+function panelCloseAfterImage() {
+  const panel = $("#astraImagePanel");
+  if (panel) panel.hidden = true;
+
+  const prompt = $("#astraImagePrompt");
+  if (prompt) prompt.value = "";
+
+  const status = $("#astraImageStatus");
+  if (status) status.textContent = "";
 }
 
 /* ---------- entrada de mensagens ---------- */
@@ -778,6 +957,7 @@ if (native) {
 
 /* ---------- inicialização ---------- */
 
+setupImageGenerator();
 renderChat();
 
 /* ---------- integração ASTRA LIVE ---------- */
