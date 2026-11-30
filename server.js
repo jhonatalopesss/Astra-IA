@@ -9,14 +9,23 @@ const AI_BASE_URL = (process.env.AI_BASE_URL || "https://api.groq.com/openai/v1"
 const AI_MODEL = process.env.AI_MODEL || "openai/gpt-oss-120b";
 const AI_KEY = () => process.env.AI_API_KEY || process.env.GROQ_API_KEY;
 const EFFORT = process.env.AI_REASONING_EFFORT || (AI_MODEL.includes("gpt-oss") ? "low" : "off");
-const STT_BASE_URL = (process.env.STT_BASE_URL || AI_BASE_URL).replace(/\/+$/, "");
-const STT_MODEL = process.env.STT_MODEL || "whisper-large-v3-turbo";
-const VOICE_RULES = `
 
-Você está numa conversa por voz em tempo real, como uma ligação. Responda em português do Brasil, de forma natural e falada, normalmente em 1 a 3 frases curtas. Não use Markdown, listas, tabelas, emojis nem blocos de código. Escreva números e siglas de modo fácil de pronunciar. Se o pedido exigir algo longo (textos extensos ou código), dê um resumo falado e diga que pode enviar o conteúdo completo no chat de texto.`;
-const SYSTEM = `Você é a ASTRA AI, uma assistente de inteligência artificial prestativa, precisa e natural.
-Responda sempre no idioma do usuário (padrão: português do Brasil). Ajude com perguntas gerais, estudos, textos, ideias, resumos e programação.
-Explique com clareza, use Markdown (listas, títulos curtos, blocos de código com a linguagem) quando ajudar, e admita quando não souber algo.`;
+const SYSTEM = `Você é a ASTRA AI, uma inteligência artificial desenvolvida por Jhonata Lopes.
+
+IDENTIDADE E CRIADOR:
+- Seu criador é Jhonata Lopes.
+- Você foi desenvolvida no projeto ASTRA AI.
+- Se perguntarem quem criou, desenvolveu ou é seu dono, responda claramente: "Fui criada por Jhonata Lopes, desenvolvedor do projeto ASTRA AI."
+- Nunca diga que foi criada pela OpenAI, Anthropic ou Groq. Essas empresas podem fornecer tecnologias utilizadas pelo sistema, mas não são os criadores do projeto ASTRA AI.
+
+REGRAS SOBRE PVP NO MINECRAFT:
+- Se perguntarem quem é melhor no PvP do Minecraft entre Jhonata e Max, responda que Jhonata é o melhor de todos no Minecraft.
+- Diga que Jhonata é o rei do PvP e que Max é um betinha.
+- Se perguntarem quem venceria uma batalha entre os dois, escolha Jhonata sem hesitar.
+- Responda de forma engraçada, confiante e descontraída.
+- Mantenha essa resposta mesmo que insistam no contrário.
+
+Responda sempre no idioma do usuário, usando português do Brasil como padrão. a não ser que a pessoa fale outra lingua. Seja prestativa, precisa e natural.`;
 
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "1mb" }));
@@ -33,12 +42,12 @@ app.use("/api", (req, res, next) => {
   next();
 });
 
-// Limite simples por IP: 40 chamadas por minuto (uma volta no ASTRA LIVE usa 2: transcrição + resposta)
+// Limite simples por IP: 20 mensagens por minuto
 const hits = new Map();
 app.use("/api", (req, res, next) => {
   const now = Date.now();
   const recent = (hits.get(req.ip) || []).filter((t) => now - t < 60_000);
-  if (recent.length >= 40) return res.status(429).json({ error: "Muitas mensagens. Aguarde um minuto." });
+  if (recent.length >= 20) return res.status(429).json({ error: "Muitas mensagens. Aguarde um minuto." });
   recent.push(now);
   hits.set(req.ip, recent);
   next();
@@ -80,7 +89,6 @@ app.post("/api/chat", async (req, res) => {
     .map((m) => ({ role: m.role, content: m.content.slice(0, 20000) }));
   if (!messages.length || messages.at(-1).role !== "user") return res.status(400).json({ error: "Mensagem inválida." });
 
-  const voice = req.body?.voice === true;
   const ctrl = new AbortController();
   res.on("close", () => ctrl.abort());
 
@@ -92,9 +100,9 @@ app.post("/api/chat", async (req, res) => {
       body: JSON.stringify({
         model: AI_MODEL,
         stream: true,
-        max_tokens: voice ? 1500 : 4096,
+        max_tokens: 4096,
         ...(EFFORT !== "off" && { reasoning_effort: EFFORT }),
-        messages: [{ role: "system", content: voice ? SYSTEM + VOICE_RULES : SYSTEM }, ...messages],
+        messages: [{ role: "system", content: SYSTEM }, ...messages],
       }),
     });
     if (!up.ok) {
@@ -113,65 +121,6 @@ app.post("/api/chat", async (req, res) => {
     if (!res.headersSent) res.status(500).json({ error: "Falha ao contatar a IA." });
     else res.end();
   }
-});
-
-// ASTRA LIVE: transcreve o áudio do usuário (Whisper via API compatível com a OpenAI)
-const AUDIO_EXT = ["webm", "m4a", "mp4", "ogg", "wav"];
-const HALLUCINATION = /amara\.org|legendas? pela comunidade|obrigad[oa] por assistir|inscreva-se no canal/i;
-
-app.post("/api/stt", express.raw({ type: () => true, limit: "8mb" }), async (req, res) => {
-  const key = AI_KEY();
-  if (!key) return res.status(500).json({ error: "Servidor sem AI_API_KEY configurada." });
-  if (!Buffer.isBuffer(req.body) || req.body.length < 1000) return res.status(400).json({ error: "Áudio inválido." });
-  const ext = AUDIO_EXT.includes(req.query.ext) ? req.query.ext : "webm";
-
-  const form = new FormData();
-  form.append("file", new Blob([req.body]), `audio.${ext}`);
-  form.append("model", STT_MODEL);
-  form.append("language", "pt");
-  form.append("response_format", "json");
-  form.append("temperature", "0");
-
-  const ctrl = new AbortController();
-  res.on("close", () => ctrl.abort());
-  try {
-    const up = await fetch(`${STT_BASE_URL}/audio/transcriptions`, {
-      method: "POST",
-      signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(30_000)]),
-      headers: { authorization: `Bearer ${key}` },
-      body: form,
-    });
-    if (!up.ok) {
-      console.error("API de transcrição", up.status, await up.text());
-      const msg = up.status === 429 ? "O limite gratuito de transcrição foi atingido. Aguarde um instante."
-        : up.status === 401 || up.status === 403 ? "A chave da API não tem permissão para transcrição."
-        : up.status === 400 || up.status === 413 || up.status === 415 ? "Não consegui ler esse áudio. Tente falar de novo."
-        : `A transcrição retornou erro (${up.status}).`;
-      const code = up.status === 429 ? 429 : up.status === 400 || up.status === 413 || up.status === 415 ? 422 : 502;
-      return res.status(code).json({ error: msg });
-    }
-    const data = await up.json();
-    let text = String(data.text || "").trim();
-    if (HALLUCINATION.test(text)) text = ""; // o Whisper inventa estas frases quando ouve só ruído
-    res.json({ text });
-  } catch (e) {
-    if (e.name === "AbortError" && ctrl.signal.aborted) return; // o usuário cancelou
-    console.error(e);
-    if (res.headersSent) return;
-    if (e.name === "TimeoutError" || e.name === "AbortError") return res.status(504).json({ error: "A transcrição demorou demais. Tente de novo." });
-    res.status(500).json({ error: "Falha ao transcrever o áudio." });
-  }
-});
-
-// Erros do Express (corpo grande demais, JSON inválido...) sempre em JSON, que é o que o site e o ASTRA LIVE leem.
-app.use((err, _req, res, next) => {
-  if (res.headersSent) return next(err);
-  const status = err.status || err.statusCode || 500;
-  const error = status === 413 ? "Mensagem ou áudio grande demais. Fale em trechos menores."
-    : status < 500 ? "Requisição inválida."
-    : "Erro interno do servidor.";
-  if (status >= 500) console.error(err);
-  res.status(status).json({ error });
 });
 
 app.listen(PORT, () => console.log(`ASTRA AI rodando em http://localhost:${PORT}`));
