@@ -11,6 +11,10 @@ const VISION_MODEL = process.env.AI_VISION_MODEL || "qwen/qwen3.8-27b";
 const STT_MODEL = process.env.AI_STT_MODEL || "whisper-large-v3-turbo";
 const AI_KEY = () => process.env.AI_API_KEY || process.env.GROQ_API_KEY;
 
+// Cloudflare Workers AI
+const CLOUDFLARE_TOKEN = () => process.env.CLOUDFLARE_API_TOKEN;
+const CLOUDFLARE_ACCOUNT = () => process.env.CLOUDFLARE_ACCOUNT_ID;
+
 const list = (v) => String(v || "").split(",").map((s) => s.trim()).filter(Boolean);
 const isGroq = AI_BASE_URL.includes("groq.com");
 
@@ -211,7 +215,7 @@ app.disable("x-powered-by");
 app.set("trust proxy", 1);
 
 app.use("/api/chat", express.json({ limit: "16mb" }));
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "5mb" }));
 app.use(express.static("public"));
 
 /* ---------- CORS ---------- */
@@ -269,22 +273,23 @@ setInterval(() => hits.clear(), 10 * 60_000).unref();
 app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
-    configured: !!AI_KEY()
+    configured: !!AI_KEY(),
+    imageConfigured: !!(
+      CLOUDFLARE_TOKEN() &&
+      CLOUDFLARE_ACCOUNT()
+    )
   });
 });
 
-/* ---------- modelos disponíveis ---------- */
-
-/* ---------- geração de imagens: ASTRA AI ---------- */
-
-const IMAGE_API_KEY = () => process.env.POLLINATIONS_API_KEY;
+/* ---------- geração de imagens: Cloudflare ---------- */
 
 app.post("/api/images", async (req, res) => {
-  const key = IMAGE_API_KEY();
+  const token = CLOUDFLARE_TOKEN();
+  const account = CLOUDFLARE_ACCOUNT();
 
-  if (!key) {
+  if (!token || !account) {
     return res.status(503).json({
-      error: "Geração de imagens não configurada no Render."
+      error: "Cloudflare não configurada no Render."
     });
   }
 
@@ -300,76 +305,73 @@ app.post("/api/images", async (req, res) => {
   const timeout = setTimeout(() => controller.abort(), 180000);
 
   try {
-    const response = await fetch(
-      "https://gen.pollinations.ai/v1/images/generations",
-      {
-        method: "POST",
-        signal: controller.signal,
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${key}`,
-          "Pollinations-Safe": "sexual,violence"
-        },
-        body: JSON.stringify({
-          model: "black-forest-labs/flux.1-schnell",
-          prompt,
-          size: "1024x1024",
-          n: 1,
-          response_format: "url"
-        })
-      }
-    );
+    const endpoint =
+      `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/@cf/black-forest-labs/flux-1-schnell`;
 
-    if (!response.ok) {
-      const details = await response.text();
+    const response = await fetch(endpoint, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        prompt,
+        steps: 4
+      })
+    });
 
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok || !result.success) {
       console.error(
-        "Pollinations:",
+        "Cloudflare Images:",
         response.status,
-        details.slice(0, 1000)
+        JSON.stringify(result).slice(0, 1500)
       );
 
       return res.status(502).json({
-        error: response.status === 402
-          ? "Créditos insuficientes para gerar imagens."
-          : response.status === 401
-            ? "A chave da Pollinations é inválida."
-            : response.status === 429
-              ? "Limite de geração atingido. Tente mais tarde."
-              : "Não foi possível gerar a imagem."
+        error: response.status === 401 || response.status === 403
+          ? "Token Cloudflare inválido ou sem permissão Workers AI."
+          : response.status === 429
+            ? "Limite de geração atingido. Tente mais tarde."
+            : response.status === 400
+              ? "Pedido recusado pela Cloudflare. Confira o modelo e o prompt."
+              : "A Cloudflare não conseguiu gerar a imagem."
       });
     }
 
-    const result = await response.json();
-    const image = result.data?.[0]?.url;
+    const imageBase64 = result.result?.image;
 
     if (
-      typeof image !== "string" ||
-      !image.startsWith("https://")
+      typeof imageBase64 !== "string" ||
+      !imageBase64.length
     ) {
       return res.status(502).json({
-        error: "A API não retornou um endereço de imagem válido."
+        error: "A Cloudflare não retornou uma imagem válida."
       });
     }
 
     return res.json({
       ok: true,
-      image
+      image: `data:image/jpeg;base64,${imageBase64}`
     });
 
   } catch (error) {
-    console.error("Erro na geração:", error);
+    console.error("Erro Cloudflare Images:", error);
 
     return res.status(500).json({
       error: error.name === "AbortError"
         ? "A geração demorou demais. Tente novamente."
-        : "Falha ao conectar ao serviço de imagens."
+        : "Falha ao conectar à Cloudflare."
     });
 
   } finally {
     clearTimeout(timeout);
   }
 });
+
+/* ---------- modelos disponíveis ---------- */
 
 app.get("/api/models", (_req, res) => {
   res.json({
