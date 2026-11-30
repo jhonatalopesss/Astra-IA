@@ -15,7 +15,9 @@ try {
 const save = () => {
   try {
     localStorage.setItem(KEY, JSON.stringify(st));
-  } catch {}
+  } catch {
+    toast("Armazenamento cheio. Algumas imagens podem não ficar salvas.");
+  }
 };
 
 const cur = () => st.chats.find((c) => c.id === st.current);
@@ -205,6 +207,15 @@ function renderList() {
   ).join("");
 }
 
+function isGeneratedImage(value) {
+  if (typeof value !== "string") return false;
+
+  return (
+    value.startsWith("https://") ||
+    /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(value)
+  );
+}
+
 function msgHTML(m, i) {
   if (m.role === "user") {
     return `<div class="msg user" data-i="${i}">
@@ -219,8 +230,7 @@ function msgHTML(m, i) {
   }
 
   const imageHTML =
-    typeof m.image === "string" &&
-    m.image.startsWith("https://")
+    isGeneratedImage(m.image)
       ? `<div class="astra-generated-image">
           <img
             src="${esc(m.image)}"
@@ -229,7 +239,7 @@ function msgHTML(m, i) {
             style="display:block;width:100%;max-width:520px;height:auto;border-radius:14px;margin-top:12px;"
           >
           <div style="margin-top:8px;">
-            <a href="${esc(m.image)}" target="_blank" rel="noopener noreferrer">Abrir imagem</a>
+            <a href="${esc(m.image)}" target="_blank" rel="noopener noreferrer" download="astra-imagem.jpg">Abrir imagem</a>
           </div>
         </div>`
       : "";
@@ -432,7 +442,6 @@ async function run(c) {
 
 /* ---------- geração de imagens ---------- */
 
-// Cria a interface de imagens sem precisar alterar o index.html.
 function setupImageGenerator() {
   const form = $("#form");
   const sendButton = $("#send");
@@ -538,8 +547,7 @@ async function generateImage() {
 
     if (
       result.ok !== true ||
-      typeof result.image !== "string" ||
-      !result.image.startsWith("https://")
+      !isGeneratedImage(result.image)
     ) {
       throw new Error("A API não retornou uma imagem válida.");
     }
