@@ -62,6 +62,26 @@
   </div>
 </div>
 <div id="toast" role="status"></div>
+  <!-- ASTRA LIVE -->
+<section id="live" class="live-screen" hidden>
+  <div class="live-panel">
+    <button id="lvEnd" type="button" aria-label="Encerrar conversa">✕</button>
+
+    <div id="orb" class="live-orb" aria-label="ASTRA AI"></div>
+
+    <h2>ASTRA LIVE</h2>
+    <p id="lvStatus">Preparando conversa...</p>
+
+    <div id="lvText" aria-live="polite"></div>
+
+    <div class="live-controls">
+      <button id="lvMute" type="button">
+        <span id="lvMuteLabel">Silenciar</span>
+      </button>
+      <button id="liveMic" type="button" hidden>Iniciar microfone</button>
+    </div>
+  </div>
+</section>
 <script src="config.js"></script>
 <script src="app.js"></script>
 <script src="Live.js"></script>
