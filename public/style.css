@@ -847,3 +847,130 @@ main.empty #hello {animation:in .6s ease both}
     transition:none!important;
   }
 }
+
+/* ASTRA SETTINGS - CORREÇÃO MOBILE */
+
+#modal {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 9999 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px !important;
+  overflow: hidden !important;
+  background: rgba(0, 0, 0, .78) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+#modal[hidden] {
+  display: none !important;
+}
+
+.settings-window {
+  width: 100% !important;
+  max-width: 760px !important;
+  height: min(720px, 92dvh) !important;
+  max-height: 92dvh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  background: #100d1b !important;
+  color: #f7f4ff !important;
+  opacity: 1 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid #302448 !important;
+  border-radius: 20px !important;
+}
+
+.settings-header,
+.settings-footer {
+  flex-shrink: 0 !important;
+  background: #100d1b !important;
+}
+
+.settings-layout {
+  display: flex !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+.settings-nav {
+  flex-shrink: 0 !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.settings-content {
+  flex: 1 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 18px !important;
+  background: #100d1b !important;
+}
+
+.settings-page {
+  display: none;
+}
+
+.settings-page.active {
+  display: block !important;
+}
+
+.settings-content input,
+.settings-content select,
+.settings-content textarea,
+.settings-content button {
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  #modal {
+    padding: 8px !important;
+    align-items: center !important;
+  }
+
+  .settings-window {
+    width: 100% !important;
+    height: 94dvh !important;
+    max-height: 94dvh !important;
+    border-radius: 16px !important;
+  }
+
+  .settings-layout {
+    flex-direction: column !important;
+  }
+
+  .settings-nav {
+    display: flex !important;
+    flex-direction: row !important;
+    gap: 8px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    padding: 10px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .settings-nav button {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+  }
+
+  .settings-content {
+    width: 100% !important;
+    padding: 16px !important;
+  }
+
+  .settings-footer {
+    padding: 12px !important;
+  }
+}
