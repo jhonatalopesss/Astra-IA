@@ -48,21 +48,3 @@
   };
 })();
 
-   const liveButton = $l("#liveBtn");
-
-if (liveButton) {
-  liveButton.addEventListener("click", async () => {
-    try {
-      toast("Iniciando ASTRA LIVE...");
-      $l(".app")?.classList.remove("open");
-      await start();
-    } catch (error) {
-      console.error("Erro ASTRA LIVE:", error);
-      toast("Erro ao iniciar: " + error.message);
-    }
-  });
-}
-
-$l("#liveMic")?.addEventListener("click", () => {
-  start().catch(error => toast("Erro: " + error.message));
-});
