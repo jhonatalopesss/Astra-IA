@@ -1,9 +1,11 @@
 
 "use strict";
+
 /* ASTRA LIVE
    Microfone -> VAD -> /api/stt -> /api/chat -> resposta falada.
-   Integração com app.js e index.html da ASTRA AI.
+   Integrado às configurações de voz e inteligência da ASTRA AI.
 */
+
 (() => {
   const $l = (s) => document.querySelector(s);
 
@@ -37,8 +39,36 @@
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  let S = null;
-  let starting = false;
+  /* ---------- configurações de voz ---------- */
+
+  function getVoiceSettings() {
+    return window.st?.settings || {};
+  }
+
+  function getSpeechLanguage() {
+    const lang = getVoiceSettings().replyLanguage || "auto";
+
+    const languages = {
+      "pt-BR": "pt-BR",
+      en: "en-US",
+      es: "es-ES",
+      fr: "fr-FR",
+      de: "de-DE",
+      ja: "ja-JP"
+    };
+
+    return languages[lang] || "pt-BR";
+  }
+
+  function getSpeechRate() {
+    const speed = Number(getVoiceSettings().voiceSpeed || 1);
+    return Math.max(0.5, Math.min(2, speed));
+  }
+
+  function getSpeechVolume() {
+    const volume = Number(getVoiceSettings().voiceVolume ?? 100);
+    return Math.max(0, Math.min(100, volume)) / 100;
+  }
 
   /* ---------- texto em frases ---------- */
 
@@ -97,14 +127,38 @@
   function pickVoice() {
     if (!synth) return;
 
-    const voices = synth.getVoices();
-    const br = voices.filter((v) => /^pt[-_]BR/i.test(v.lang));
+    const settings = getVoiceSettings();
+    const lang = getSpeechLanguage();
+    const gender = settings.voice || "default";
 
-    voice =
-      br.find((v) => /google|francisca|luciana|antonio|thalita|natural/i.test(v.name)) ||
-      br[0] ||
-      voices.find((v) => /^pt/i.test(v.lang)) ||
-      null;
+    const voices = synth.getVoices();
+
+    const matching = voices.filter((v) =>
+      v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase())
+    );
+
+    const candidates = matching.length ? matching : voices;
+
+    if (gender === "female") {
+      voice =
+        candidates.find((v) =>
+          /female|woman|francisca|luciana|thalita|maria|samantha/i.test(v.name)
+        ) ||
+        matching[0] ||
+        null;
+    } else if (gender === "male") {
+      voice =
+        candidates.find((v) =>
+          /male|man|antonio|daniel|jorge|ricardo/i.test(v.name)
+        ) ||
+        matching[0] ||
+        null;
+    } else {
+      voice =
+        matching.find((v) => /google|natural|neural/i.test(v.name)) ||
+        matching[0] ||
+        null;
+    }
   }
 
   if (synth) {
@@ -123,6 +177,10 @@
     },
 
     say(text) {
+      const settings = getVoiceSettings();
+
+      if (settings.voiceEnabled === false) return;
+
       const value = clean(text);
 
       if (value) {
@@ -166,14 +224,38 @@
     },
 
     async one(text, generation) {
-      if (nativeTTS && !this.nativeFail) {
+      const settings = getVoiceSettings();
+
+      if (settings.voiceEnabled === false) return;
+
+      const lang = getSpeechLanguage();
+      const rate = getSpeechRate();
+      const volume = getSpeechVolume();
+      const gender = settings.voice || "default";
+
+      if (volume <= 0) return;
+
+      pickVoice();
+
+      /*
+       * Quando o usuário escolhe voz masculina ou feminina,
+       * priorizamos SpeechSynthesis para tentar selecionar
+       * uma voz compatível instalada no aparelho.
+       */
+
+      const useNative =
+        nativeTTS &&
+        !this.nativeFail &&
+        (!synth || gender === "default");
+
+      if (useNative) {
         try {
           await nativeTTS.speak({
             text,
-            lang: "pt-BR",
-            rate: 1.0,
+            lang,
+            rate,
             pitch: 1.0,
-            volume: 1.0,
+            volume,
             queueStrategy: 0
           });
 
@@ -191,15 +273,19 @@
       await new Promise((resolve) => {
         const utterance = new SpeechSynthesisUtterance(text);
 
-        utterance.lang = "pt-BR";
-        utterance.rate = 1.05;
+        utterance.lang = lang;
+        utterance.rate = rate;
+        utterance.volume = volume;
 
-        if (voice) utterance.voice = voice;
+        if (voice) {
+          utterance.voice = voice;
+        }
 
         let finished = false;
 
         const done = () => {
           if (finished) return;
+
           finished = true;
           clearTimeout(timer);
           resolve();
@@ -528,15 +614,26 @@
     };
 
     try {
+      const settings = getVoiceSettings();
+
       const response = await fetch(`${BASE}/api/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
         },
         signal: controller.signal,
+
         body: JSON.stringify({
           messages: history,
-          voice: true
+          voice: true,
+          settings: {
+            personality: settings.personality || "balanced",
+            replyLanguage: settings.replyLanguage || "auto",
+            length: settings.length || "medium",
+            creativity: settings.creativity || "0.7",
+            instructions: settings.instructions || "",
+            model: settings.model || "default"
+          }
         })
       });
 
@@ -652,6 +749,11 @@
   async function start() {
     if (S || starting) return;
 
+    if (getVoiceSettings().voiceEnabled === false) {
+      toast("Ative a voz nas configurações para usar o ASTRA LIVE.");
+      return;
+    }
+
     if (
       !navigator.mediaDevices?.getUserMedia ||
       !window.MediaRecorder
@@ -739,9 +841,11 @@
 
       if (S !== session) return;
 
+      pickVoice();
+
       if (synth && !nativeTTS && synth.getVoices().length && !voice) {
         toast(
-          "Não encontrei voz em português neste aparelho. Instale uma voz pt-BR nas configurações de voz do sistema."
+          "Não encontrei voz compatível neste idioma. Verifique as vozes instaladas no Android."
         );
       }
 
