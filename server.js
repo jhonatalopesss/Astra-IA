@@ -11,7 +11,6 @@ const AI_KEY = () => process.env.AI_API_KEY || process.env.GROQ_API_KEY;
 const EFFORT = process.env.AI_REASONING_EFFORT || (AI_MODEL.includes("gpt-oss") ? "low" : "off");
 const STT_BASE_URL = (process.env.STT_BASE_URL || AI_BASE_URL).replace(/\/+$/, "");
 const STT_MODEL = process.env.STT_MODEL || "whisper-large-v3-turbo";
-const VISION_MODEL = process.env.AI_VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct";
 const VOICE_RULES = `
 
 Você está numa conversa por voz em tempo real, como uma ligação. Responda em português do Brasil, de forma natural e falada, normalmente em 1 a 3 frases curtas. Não use Markdown, listas, tabelas, emojis nem blocos de código. Escreva números e siglas de modo fácil de pronunciar. Se o pedido exigir algo longo (textos extensos ou código), dê um resumo falado e diga que pode enviar o conteúdo completo no chat de texto.`;
@@ -20,7 +19,7 @@ Responda sempre no idioma do usuário (padrão: português do Brasil). Ajude com
 Explique com clareza, use Markdown (listas, títulos curtos, blocos de código com a linguagem) quando ajudar, e admita quando não souber algo.`;
 
 app.set("trust proxy", 1);
-app.use(express.json({ limit: "6mb" }));
+app.use(express.json({ limit: "1mb" }));
 app.use(express.static("public"));
 
 // CORS: permite o app Android (Capacitor) chamar a API hospedada
@@ -81,18 +80,6 @@ app.post("/api/chat", async (req, res) => {
     .map((m) => ({ role: m.role, content: m.content.slice(0, 20000) }));
   if (!messages.length || messages.at(-1).role !== "user") return res.status(400).json({ error: "Mensagem inválida." });
 
-  // Foto opcional: data URL (base64) anexada à última mensagem do usuário
-  const image = req.body?.image;
-  const hasImage = typeof image === "string" && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(image) && image.length < 5_500_000;
-  if (image && !hasImage) return res.status(400).json({ error: "Imagem inválida ou grande demais." });
-  if (hasImage) {
-    const last = messages.at(-1);
-    last.content = [
-      { type: "text", text: last.content },
-      { type: "image_url", image_url: { url: image } },
-    ];
-  }
-
   const voice = req.body?.voice === true;
   const ctrl = new AbortController();
   res.on("close", () => ctrl.abort());
@@ -103,10 +90,10 @@ app.post("/api/chat", async (req, res) => {
       signal: ctrl.signal,
       headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
       body: JSON.stringify({
-        model: hasImage ? VISION_MODEL : AI_MODEL,
+        model: AI_MODEL,
         stream: true,
         max_tokens: voice ? 1500 : 4096,
-        ...(EFFORT !== "off" && !hasImage && { reasoning_effort: EFFORT }),
+        ...(EFFORT !== "off" && { reasoning_effort: EFFORT }),
         messages: [{ role: "system", content: voice ? SYSTEM + VOICE_RULES : SYSTEM }, ...messages],
       }),
     });
