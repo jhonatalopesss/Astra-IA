@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASTRA AI</title>
+<meta name="description" content="ASTRA AI: converse, estude, escreva e programe com inteligência artificial.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%238b5cf6'/%3E%3Cpath d='M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z' fill='white'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <aside id="side" aria-label="Menu lateral">
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>ASTRA AI</div>
+    <button id="new" class="btn primary">+ Nova conversa</button>
+    <div class="label">Histórico</div>
+    <nav id="list"></nav>
+    <button id="openSet" class="btn ghost">Configurações</button>
+  </aside>
+  <div id="scrim"></div>
+
+  <main class="empty" id="main">
+    <header>
+      <button id="menu" class="icon" aria-label="Abrir menu">☰</button>
+      <div class="logo sm"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>ASTRA AI</div>
+      <button id="themeTop" class="icon" aria-label="Alternar tema">◐</button>
+    </header>
+
+    <div id="msgs" aria-live="polite"></div>
+
+    <h1 id="hello">O que você gostaria de descobrir hoje?</h1>
+
+    <form id="form" class="composer">
+      <textarea id="input" rows="1" placeholder="Pergunte qualquer coisa à ASTRA AI" aria-label="Mensagem"></textarea>
+      <button id="send" type="submit" aria-label="Enviar">
+        <svg class="up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        <svg class="stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+      </button>
+    </form>
+    <div id="sugs">
+      <button data-q="Explique a fotossíntese como se eu tivesse 12 anos">Explicar uma matéria</button>
+      <button data-q="Escreva uma função em Python que valide um CPF e explique como ela funciona">Ajuda com código</button>
+      <button data-q="Dê 10 ideias criativas de nome para uma cafeteria moderna">Gerar ideias</button>
+      <button data-q="Escreva um e-mail profissional pedindo reagendamento de uma reunião">Criar um texto</button>
+      <button data-fill="Resuma o texto a seguir em 5 tópicos:&#10;&#10;">Resumir um texto</button>
+    </div>
+    <p class="foot">A ASTRA AI pode cometer erros. Confira informações importantes.</p>
+  </main>
+</div>
+
+<div id="modal" hidden>
+  <div class="card" role="dialog" aria-label="Configurações">
+    <h2>Configurações</h2>
+    <div class="row"><span>Tema</span>
+      <div class="seg"><button data-theme="dark">Escuro</button><button data-theme="light">Claro</button></div>
+    </div>
+    <div class="row"><span>Apagar todas as conversas</span><button id="wipe" class="btn danger">Apagar tudo</button></div>
+    <button id="closeSet" class="btn primary">Fechar</button>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
