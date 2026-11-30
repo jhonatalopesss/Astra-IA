@@ -329,8 +329,18 @@ async function run(c) {
         "Content-Type": "application/json"
       },
       signal: ctrl.signal,
+
+      // Envia as mensagens e as configurações para o servidor
       body: JSON.stringify({
-        messages: history
+        messages: history,
+        settings: {
+          personality: st.settings.personality,
+          replyLanguage: st.settings.replyLanguage,
+          length: st.settings.length,
+          creativity: st.settings.creativity,
+          instructions: st.settings.instructions,
+          model: st.settings.model
+        }
       })
     });
 
