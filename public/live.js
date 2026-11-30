@@ -252,15 +252,22 @@
     muteBtn.setAttribute("aria-pressed", String(S.muted));
     $l("#lvMuteLabel").textContent = S.muted ? "Ativar mic" : "Silenciar";
     setState(S.state);
-  }
 
-  $l("#liveBtn").addEventListener("click", () => { start(); $l(".app").classList.remove("open"); });
-  $l("#liveMic").addEventListener("click", start);
-  $l("#lvEnd").addEventListener("click", end);
-  muteBtn.addEventListener("click", toggleMute);
-  orb.addEventListener("click", () => { if (S && (S.state === "speaking" || S.state === "thinking")) { interrupt(); setState("listening"); } });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") end(); });
-  document.addEventListener("visibilitychange", () => { if (document.hidden && S) { end(); toast("Conversa encerrada: o app saiu da tela."); } });
+   const liveButton = $l("#liveBtn");
 
-  window.astraLive = { start, end, active: () => !!S, _t: { takeSentence, clean } };
-})();
+if (liveButton) {
+  liveButton.addEventListener("click", async () => {
+    try {
+      toast("Iniciando ASTRA LIVE...");
+      $l(".app")?.classList.remove("open");
+      await start();
+    } catch (error) {
+      console.error("Erro ASTRA LIVE:", error);
+      toast("Erro ao iniciar: " + error.message);
+    }
+  });
+}
+
+$l("#liveMic")?.addEventListener("click", () => {
+  start().catch(error => toast("Erro: " + error.message));
+});
