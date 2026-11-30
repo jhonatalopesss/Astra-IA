@@ -1,27 +1,43 @@
 
 "use strict";
 
-/* ASTRA LIVE
+/* ASTRA LIVE - VERSÃO CORRIGIDA
    Microfone -> VAD -> /api/stt -> /api/chat -> resposta falada.
-   Integrado às configurações de voz e inteligência da ASTRA AI.
 */
 
 (() => {
-  const $l = (s) => document.querySelector(s);
+  const $ = (selector) => document.querySelector(selector);
 
-  const root = $l("#live");
-  const orb = $l("#orb");
-  const statusEl = $l("#lvStatus");
-  const textEl = $l("#lvText");
-  const muteBtn = $l("#lvMute");
-  const muteLabel = $l("#lvMuteLabel");
-  const liveBtn = $l("#liveBtn");
-  const liveMic = $l("#liveMic");
-  const endBtn = $l("#lvEnd");
-  const endBottom = $l("#lvEndBottom");
+  const root = $("#live");
+  const orb = $("#orb");
+  const statusEl = $("#lvStatus");
+  const textEl = $("#lvText");
+  const muteBtn = $("#lvMute");
+  const muteLabel = $("#lvMuteLabel");
+  const liveBtn = $("#liveBtn");
+  const liveMic = $("#liveMic");
+  const endBtn = $("#lvEnd");
+  const endBottom = $("#lvEndBottom");
+
+  const toast = (message) => {
+    if (typeof window.toast === "function") {
+      window.toast(message);
+    } else {
+      alert(message);
+    }
+  };
+
+  const app = (name, ...args) => {
+    if (typeof window[name] === "function") {
+      return window[name](...args);
+    }
+    return undefined;
+  };
+
+  const getCurrentChat = () => app("cur");
 
   if (!root || !orb || !statusEl || !textEl || !muteBtn) {
-    console.error("ASTRA LIVE: elementos necessários não encontrados no index.html.");
+    console.error("ASTRA LIVE: elementos do HTML não encontrados.");
     return;
   }
 
@@ -37,18 +53,23 @@
     muted: "Microfone silenciado"
   };
 
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const sleep = (ms) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
 
-  /* ---------- configurações de voz ---------- */
+  let S = null;
+  let starting = false;
 
-  function getVoiceSettings() {
+  /* CONFIGURAÇÕES */
+
+  function settings() {
     return window.st?.settings || {};
   }
 
-  function getSpeechLanguage() {
-    const lang = getVoiceSettings().replyLanguage || "auto";
+  function speechLanguage() {
+    const language = settings().replyLanguage || "auto";
 
     const languages = {
+      auto: "pt-BR",
       "pt-BR": "pt-BR",
       en: "en-US",
       es: "es-ES",
@@ -57,58 +78,77 @@
       ja: "ja-JP"
     };
 
-    return languages[lang] || "pt-BR";
+    return languages[language] || "pt-BR";
   }
 
-  function getSpeechRate() {
-    const speed = Number(getVoiceSettings().voiceSpeed || 1);
-    return Math.max(0.5, Math.min(2, speed));
+  function speechRate() {
+    const value = Number(settings().voiceSpeed || 1);
+    return Math.max(0.5, Math.min(2, value));
   }
 
-  function getSpeechVolume() {
-    const volume = Number(getVoiceSettings().voiceVolume ?? 100);
-    return Math.max(0, Math.min(100, volume)) / 100;
+  function speechVolume() {
+    const value = Number(settings().voiceVolume ?? 100);
+    return Math.max(0, Math.min(100, value)) / 100;
   }
 
-  /* ---------- texto em frases ---------- */
+  /* TEXTO */
 
-  function takeSentence(buf, force) {
-    const match = /[.!?…]+["”')\]]*\s|\n/.exec(buf);
+  function takeSentence(buffer, force) {
+    const match = /[.!?…]+["”')\]]*\s|\n/.exec(buffer);
 
     if (match) {
       const end = match.index + match[0].length;
-      return [buf.slice(0, end).trim(), buf.slice(end)];
+      return [
+        buffer.slice(0, end).trim(),
+        buffer.slice(end)
+      ];
     }
 
-    if (buf.length > 180) {
-      const comma = buf.lastIndexOf(", ", 180);
-      const end = comma > 40 ? comma + 1 : buf.lastIndexOf(" ", 180);
+    if (buffer.length > 180) {
+      const comma = buffer.lastIndexOf(", ", 180);
+      const end = comma > 40
+        ? comma + 1
+        : buffer.lastIndexOf(" ", 180);
 
       if (end > 40) {
-        return [buf.slice(0, end).trim(), buf.slice(end)];
+        return [
+          buffer.slice(0, end).trim(),
+          buffer.slice(end)
+        ];
       }
     }
 
-    if (force && buf.trim()) {
-      return [buf.trim(), ""];
+    if (force && buffer.trim()) {
+      return [buffer.trim(), ""];
     }
 
-    return [null, buf];
+    return [null, buffer];
   }
 
-  const clean = (text) =>
-    text
+  function clean(text) {
+    return String(text)
       .replace(/```[\s\S]*?```/g, " ")
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
       .replace(/[*_`#>~|]+/g, "")
       .replace(/\p{Extended_Pictographic}/gu, "")
       .replace(/\s+/g, " ")
       .trim();
+  }
 
-  /* ---------- voz da ASTRA ---------- */
+  function escapeHTML(text) {
+    return String(text).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[char]);
+  }
 
-  const cap = window.Capacitor;
+  /* VOZ */
+
   const synth = window.speechSynthesis;
+  const cap = window.Capacitor;
 
   let nativeTTS = null;
   let voice = null;
@@ -127,37 +167,31 @@
   function pickVoice() {
     if (!synth) return;
 
-    const settings = getVoiceSettings();
-    const lang = getSpeechLanguage();
-    const gender = settings.voice || "default";
-
     const voices = synth.getVoices();
+    const language = speechLanguage();
+    const prefix = language.slice(0, 2);
 
-    const matching = voices.filter((v) =>
-      v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase())
+    const matching = voices.filter((item) =>
+      item.lang.toLowerCase().startsWith(prefix.toLowerCase())
     );
 
-    const candidates = matching.length ? matching : voices;
+    const preference = settings().voice || "default";
 
-    if (gender === "female") {
+    if (preference === "female") {
       voice =
-        candidates.find((v) =>
-          /female|woman|francisca|luciana|thalita|maria|samantha/i.test(v.name)
-        ) ||
-        matching[0] ||
-        null;
-    } else if (gender === "male") {
+        matching.find((item) =>
+          /female|woman|feminina|francisca|luciana|thalita/i.test(item.name)
+        ) || matching[0] || null;
+    } else if (preference === "male") {
       voice =
-        candidates.find((v) =>
-          /male|man|antonio|daniel|jorge|ricardo/i.test(v.name)
-        ) ||
-        matching[0] ||
-        null;
+        matching.find((item) =>
+          /male|man|masculina|antonio|daniel/i.test(item.name)
+        ) || matching[0] || null;
     } else {
       voice =
-        matching.find((v) => /google|natural|neural/i.test(v.name)) ||
-        matching[0] ||
-        null;
+        matching.find((item) =>
+          /natural|google|premium/i.test(item.name)
+        ) || matching[0] || null;
     }
   }
 
@@ -177,9 +211,7 @@
     },
 
     say(text) {
-      const settings = getVoiceSettings();
-
-      if (settings.voiceEnabled === false) return;
+      if (settings().voiceEnabled === false) return;
 
       const value = clean(text);
 
@@ -195,7 +227,10 @@
       this.playing = true;
       const generation = this.gen;
 
-      while (this.q.length && generation === this.gen) {
+      while (
+        this.q.length &&
+        generation === this.gen
+      ) {
         const text = this.q.shift();
 
         if (S) setState("speaking");
@@ -224,37 +259,17 @@
     },
 
     async one(text, generation) {
-      const settings = getVoiceSettings();
+      const language = speechLanguage();
+      const rate = speechRate();
+      const volume = speechVolume();
 
-      if (settings.voiceEnabled === false) return;
-
-      const lang = getSpeechLanguage();
-      const rate = getSpeechRate();
-      const volume = getSpeechVolume();
-      const gender = settings.voice || "default";
-
-      if (volume <= 0) return;
-
-      pickVoice();
-
-      /*
-       * Quando o usuário escolhe voz masculina ou feminina,
-       * priorizamos SpeechSynthesis para tentar selecionar
-       * uma voz compatível instalada no aparelho.
-       */
-
-      const useNative =
-        nativeTTS &&
-        !this.nativeFail &&
-        (!synth || gender === "default");
-
-      if (useNative) {
+      if (nativeTTS && !this.nativeFail) {
         try {
           await nativeTTS.speak({
             text,
-            lang,
+            lang: language,
             rate,
-            pitch: 1.0,
+            pitch: 1,
             volume,
             queueStrategy: 0
           });
@@ -273,9 +288,11 @@
       await new Promise((resolve) => {
         const utterance = new SpeechSynthesisUtterance(text);
 
-        utterance.lang = lang;
+        utterance.lang = language;
         utterance.rate = rate;
         utterance.volume = volume;
+
+        pickVoice();
 
         if (voice) {
           utterance.voice = voice;
@@ -285,13 +302,15 @@
 
         const done = () => {
           if (finished) return;
-
           finished = true;
           clearTimeout(timer);
           resolve();
         };
 
-        const timer = setTimeout(done, 8000 + text.length * 110);
+        const timer = setTimeout(
+          done,
+          10000 + text.length * 120
+        );
 
         utterance.onend = done;
         utterance.onerror = done;
@@ -305,7 +324,7 @@
     }
   };
 
-  /* ---------- interface ---------- */
+  /* INTERFACE */
 
   function setState(state) {
     if (!S) return;
@@ -315,18 +334,23 @@
     const muted = state === "listening" && S.muted;
 
     orb.dataset.state = muted ? "muted" : state;
-    statusEl.textContent = muted ? LABEL.muted : (LABEL[state] || "Ouvindo…");
+
+    statusEl.textContent = muted
+      ? LABEL.muted
+      : LABEL[state] || "Ouvindo…";
   }
 
   function showText(userText, assistantText) {
     textEl.innerHTML =
-      `<b>Você:</b> ${esc(userText)}` +
-      (assistantText ? `<br>${esc(assistantText.slice(-240))}` : "");
+      `<b>Você:</b> ${escapeHTML(userText)}` +
+      (assistantText
+        ? `<br>${escapeHTML(assistantText.slice(-240))}`
+        : "");
 
-    textEl.scrollTop = 1e9;
+    textEl.scrollTop = 100000;
   }
 
-  /* ---------- microfone e VAD ---------- */
+  /* MICROFONE E DETECÇÃO DE FALA */
 
   function level(session) {
     session.an.getFloatTimeDomainData(session.buf);
@@ -350,7 +374,7 @@
 
     for (const [type, ext] of types) {
       try {
-        if (MediaRecorder.isTypeSupported(type)) {
+        if (window.MediaRecorder.isTypeSupported(type)) {
           return { type, ext };
         }
       } catch {}
@@ -369,29 +393,33 @@
     try {
       recorder = new MediaRecorder(
         session.stream,
-        session.mt.type ? { mimeType: session.mt.type } : undefined
+        session.mt.type
+          ? { mimeType: session.mt.type }
+          : undefined
       );
 
+      const chunks = [];
+
+      recorder.ondataavailable = (event) => {
+        if (event.data?.size) {
+          chunks.push(event.data);
+        }
+      };
+
       recorder.start();
+
+      Object.assign(session, {
+        rec: recorder,
+        chunks,
+        recStart: Date.now(),
+        voiced: 0,
+        quiet: 0,
+        confirmed: false
+      });
     } catch (error) {
-      console.warn("ASTRA LIVE: não foi possível iniciar a gravação.", error);
-      return;
+      console.error("ASTRA LIVE: erro na gravação.", error);
+      toast("Não foi possível iniciar a gravação do microfone.");
     }
-
-    const chunks = [];
-
-    recorder.ondataavailable = (event) => {
-      if (event.data?.size) chunks.push(event.data);
-    };
-
-    Object.assign(session, {
-      rec: recorder,
-      chunks,
-      recStart: Date.now(),
-      voiced: 0,
-      quiet: 0,
-      confirmed: false
-    });
   }
 
   function stopRec(session, send) {
@@ -403,7 +431,11 @@
     session.rec = null;
 
     const chunks = session.chunks || [];
-    const mime = session.mt || { type: "", ext: "webm" };
+    const mime = session.mt || {
+      type: "",
+      ext: "webm"
+    };
+
     const voiced = session.voiced || 0;
 
     if (send) setState("transcribing");
@@ -428,8 +460,12 @@
       } else if (send) {
         setState("listening");
       }
-    } catch {
-      if (send && S === session) setState("listening");
+    } catch (error) {
+      console.warn(error);
+
+      if (send && S === session) {
+        setState("listening");
+      }
     }
   }
 
@@ -446,7 +482,11 @@
   function tick() {
     const session = S;
 
-    if (!session || session.state === "idle" || session.state === "transcribing") {
+    if (
+      !session ||
+      session.state === "idle" ||
+      session.state === "transcribing"
+    ) {
       return;
     }
 
@@ -462,13 +502,20 @@
     if (session.muted) return;
 
     const speaking = session.state === "speaking";
+
     const threshold =
-      Math.max(0.02, session.floor * 3) * (speaking ? 1.8 : 1);
+      Math.max(0.02, session.floor * 3) *
+      (speaking ? 1.8 : 1);
 
     const loud = volume > threshold;
 
-    if (!session.rec && !loud && session.state === "listening") {
-      session.floor = session.floor * 0.97 + volume * 0.03;
+    if (
+      !session.rec &&
+      !loud &&
+      session.state === "listening"
+    ) {
+      session.floor =
+        session.floor * 0.97 + volume * 0.03;
     }
 
     if (!session.rec) {
@@ -500,7 +547,7 @@
     }
   }
 
-  /* ---------- áudio -> texto ---------- */
+  /* ÁUDIO PARA TEXTO */
 
   async function handleAudio(blob, ext) {
     const session = S;
@@ -530,7 +577,9 @@
       if (S !== session || turn !== session.turn) return;
 
       if (!response.ok) {
-        throw new Error(data.error || `Erro ${response.status}`);
+        throw new Error(
+          data.error || `Erro ${response.status}`
+        );
       }
 
       const text = String(data.text || "").trim();
@@ -564,7 +613,7 @@
     }
   }
 
-  /* ---------- resposta da IA ---------- */
+  /* RESPOSTA DA IA */
 
   async function converse(text, turn) {
     const session = S;
@@ -572,7 +621,8 @@
     if (!session) return;
 
     const chat = session.chat;
-    const alive = () => S === session && turn === session.turn;
+    const alive = () =>
+      S === session && turn === session.turn;
 
     chat.messages.push({
       role: "user",
@@ -592,7 +642,7 @@
 
     chat.messages.push(assistant);
 
-    save();
+    app("save");
     setState("thinking");
     showText(text, "");
 
@@ -614,7 +664,7 @@
     };
 
     try {
-      const settings = getVoiceSettings();
+      const currentSettings = settings();
 
       const response = await fetch(`${BASE}/api/chat`, {
         method: "POST",
@@ -622,28 +672,29 @@
           "Content-Type": "application/json"
         },
         signal: controller.signal,
-
         body: JSON.stringify({
           messages: history,
           voice: true,
           settings: {
-            personality: settings.personality || "balanced",
-            replyLanguage: settings.replyLanguage || "auto",
-            length: settings.length || "medium",
-            creativity: settings.creativity || "0.7",
-            instructions: settings.instructions || "",
-            model: settings.model || "default"
+            personality: currentSettings.personality || "balanced",
+            replyLanguage: currentSettings.replyLanguage || "auto",
+            length: currentSettings.length || "medium",
+            creativity: currentSettings.creativity || "0.7",
+            instructions: currentSettings.instructions || "",
+            model: currentSettings.model || "default"
           }
         })
       });
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || `Erro ${response.status}`);
+        throw new Error(
+          data.error || `Erro ${response.status}`
+        );
       }
 
       if (!response.body) {
-        throw new Error("O servidor não enviou uma resposta de áudio/texto.");
+        throw new Error("O servidor não enviou uma resposta.");
       }
 
       const reader = response.body.getReader();
@@ -652,7 +703,9 @@
       const processEvents = () => {
         let position;
 
-        while ((position = streamBuffer.indexOf("\n\n")) >= 0) {
+        while (
+          (position = streamBuffer.indexOf("\n\n")) >= 0
+        ) {
           const event = streamBuffer.slice(0, position);
           streamBuffer = streamBuffer.slice(position + 2);
 
@@ -670,7 +723,10 @@
             continue;
           }
 
-          if (data.type === "content_block_delta" && data.delta?.text) {
+          if (
+            data.type === "content_block_delta" &&
+            data.delta?.text
+          ) {
             const piece = data.delta.text;
 
             assistant.content += piece;
@@ -681,7 +737,9 @@
               showText(text, assistant.content);
             }
           } else if (data.type === "error") {
-            throw new Error(data.error?.message || "Erro da IA");
+            throw new Error(
+              data.error?.message || "Erro da IA"
+            );
           }
         }
       };
@@ -691,7 +749,10 @@
 
         if (done) break;
 
-        streamBuffer += decoder.decode(value, { stream: true });
+        streamBuffer += decoder.decode(value, {
+          stream: true
+        });
+
         processEvents();
       }
 
@@ -702,7 +763,10 @@
         speakReady(true);
       }
     } catch (error) {
-      if (error.name !== "AbortError" && alive()) {
+      if (
+        error.name !== "AbortError" &&
+        alive()
+      ) {
         toast(
           error instanceof TypeError
             ? "Sem conexão com o servidor."
@@ -723,10 +787,10 @@
       }
     }
 
-    save();
+    app("save");
 
     if (S === session) {
-      renderChat(false);
+      app("renderChat", false);
     }
 
     if (alive()) {
@@ -735,7 +799,11 @@
   }
 
   async function afterSpeech(turn) {
-    while (S && turn === S.turn && TTS.busy()) {
+    while (
+      S &&
+      turn === S.turn &&
+      TTS.busy()
+    ) {
       await sleep(100);
     }
 
@@ -744,28 +812,29 @@
     }
   }
 
-  /* ---------- iniciar conversa ---------- */
+  /* INICIAR */
 
   async function start() {
     if (S || starting) return;
 
-    if (getVoiceSettings().voiceEnabled === false) {
-      toast("Ative a voz nas configurações para usar o ASTRA LIVE.");
-      return;
-    }
+    console.log("ASTRA LIVE: iniciando...");
+
+    root.hidden = false;
+    statusEl.textContent = "Solicitando acesso ao microfone…";
 
     if (
       !navigator.mediaDevices?.getUserMedia ||
       !window.MediaRecorder
     ) {
-      toast("Este navegador não suporta conversa por voz.");
+      root.hidden = true;
+      toast("Seu navegador não suporta o microfone necessário para a ASTRA LIVE.");
       return;
     }
 
     starting = true;
 
-    if (busy) {
-      ctrl?.abort();
+    if (window.busy && window.ctrl) {
+      window.ctrl.abort();
     }
 
     let stream = null;
@@ -781,7 +850,8 @@
       });
 
       const AudioContextClass =
-        window.AudioContext || window.webkitAudioContext;
+        window.AudioContext ||
+        window.webkitAudioContext;
 
       if (!AudioContextClass) {
         throw new Error("Áudio não suportado neste aparelho.");
@@ -789,9 +859,7 @@
 
       audioContext = new AudioContextClass();
 
-      try {
-        await audioContext.resume();
-      } catch {}
+      await audioContext.resume();
 
       const analyser = audioContext.createAnalyser();
       analyser.fftSize = 1024;
@@ -800,8 +868,16 @@
         .createMediaStreamSource(stream)
         .connect(analyser);
 
-      const created = !cur();
-      const chat = cur() || newChat();
+      let chat = getCurrentChat();
+      const created = !chat;
+
+      if (!chat) {
+        chat = app("newChat");
+      }
+
+      if (!chat) {
+        throw new Error("Não foi possível criar uma conversa.");
+      }
 
       S = {
         stream,
@@ -822,9 +898,7 @@
       };
 
       const session = S;
-      const turn = session.turn;
 
-      root.hidden = false;
       textEl.textContent = "";
 
       muteBtn.setAttribute("aria-pressed", "false");
@@ -833,20 +907,23 @@
         muteLabel.textContent = "Silenciar";
       }
 
-      renderChat();
+      app("renderChat");
 
       try {
-        session.lock = await navigator.wakeLock?.request("screen");
+        session.lock =
+          await navigator.wakeLock?.request("screen");
       } catch {}
 
       if (S !== session) return;
 
       pickVoice();
 
-      if (synth && !nativeTTS && synth.getVoices().length && !voice) {
-        toast(
-          "Não encontrei voz compatível neste idioma. Verifique as vozes instaladas no Android."
-        );
+      if (
+        synth &&
+        !nativeTTS &&
+        !synth.getVoices().length
+      ) {
+        toast("O aparelho ainda não disponibilizou uma voz para leitura.");
       }
 
       session.timer = setInterval(tick, FRAME);
@@ -854,7 +931,7 @@
       setState("speaking");
       TTS.say("Oi! Pode falar, estou ouvindo.");
 
-      await afterSpeech(turn);
+      await afterSpeech(0);
     } catch (error) {
       console.error("ASTRA LIVE:", error);
 
@@ -866,22 +943,27 @@
         try {
           await audioContext?.close();
         } catch {}
+
+        root.hidden = true;
       }
 
       toast(
         error.name === "NotAllowedError"
-          ? "Permita o uso do microfone para conversar com a ASTRA."
-          : error.message || "Não foi possível iniciar a conversa."
+          ? "Permita o uso do microfone nas configurações do navegador."
+          : error.message || "Não foi possível iniciar a ASTRA LIVE."
       );
     } finally {
       starting = false;
     }
   }
 
-  /* ---------- encerrar ---------- */
+  /* ENCERRAR */
 
   function end() {
-    if (!S) return;
+    if (!S) {
+      root.hidden = true;
+      return;
+    }
 
     const session = S;
     S = null;
@@ -897,24 +979,38 @@
       session.rec?.stop();
     } catch {}
 
-    session.stream.getTracks().forEach((track) => track.stop());
+    session.stream
+      .getTracks()
+      .forEach((track) => track.stop());
 
-    Promise.resolve(session.ctx.close?.()).catch(() => {});
-    Promise.resolve(session.lock?.release?.()).catch(() => {});
+    Promise.resolve(
+      session.ctx.close?.()
+    ).catch(() => {});
+
+    Promise.resolve(
+      session.lock?.release?.()
+    ).catch(() => {});
 
     root.hidden = true;
     orb.style.setProperty("--lvl", "0");
 
-    if (session.created && !session.chat.messages.length) {
-      st.chats = st.chats.filter((chat) => chat !== session.chat);
-      st.current = null;
+    if (
+      session.created &&
+      !session.chat.messages.length &&
+      window.st
+    ) {
+      window.st.chats = window.st.chats.filter(
+        (chat) => chat !== session.chat
+      );
+
+      window.st.current = null;
     }
 
-    save();
-    renderChat();
+    app("save");
+    app("renderChat");
   }
 
-  /* ---------- silenciar ---------- */
+  /* SILENCIAR */
 
   function toggleMute() {
     if (!S) return;
@@ -929,30 +1025,44 @@
       stopRec(S, false);
     }
 
-    muteBtn.setAttribute("aria-pressed", String(S.muted));
+    muteBtn.setAttribute(
+      "aria-pressed",
+      String(S.muted)
+    );
 
     if (muteLabel) {
-      muteLabel.textContent = S.muted ? "Ativar mic" : "Silenciar";
+      muteLabel.textContent = S.muted
+        ? "Ativar mic"
+        : "Silenciar";
     }
 
     setState(S.state);
   }
 
-  /* ---------- botões e eventos ---------- */
+  /* BOTÕES */
 
-  liveBtn?.addEventListener("click", () => {
+  function openLive() {
+    console.log("ASTRA LIVE: botão pressionado.");
+
+    if (S || starting) return;
+
+    root.hidden = false;
     start();
-    $l(".app")?.classList.remove("open");
-  });
+  }
 
-  liveMic?.addEventListener("click", start);
+  liveBtn?.addEventListener("click", openLive);
+  liveMic?.addEventListener("click", openLive);
+
   endBtn?.addEventListener("click", end);
   endBottom?.addEventListener("click", end);
 
   muteBtn.addEventListener("click", toggleMute);
 
   orb.addEventListener("click", () => {
-    if (S && (S.state === "speaking" || S.state === "thinking")) {
+    if (
+      S &&
+      (S.state === "speaking" || S.state === "thinking")
+    ) {
       interrupt();
       setState("listening");
     }
@@ -983,6 +1093,8 @@
     }
   });
 
+  /* ACESSO EXTERNO */
+
   window.astraLive = {
     start,
     end,
@@ -992,4 +1104,6 @@
       clean
     }
   };
+
+  console.log("ASTRA LIVE: carregado e pronto.");
 })();
