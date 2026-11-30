@@ -90,3 +90,34 @@
 <script src="Live.js"></script>
 </body>
 </html>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Chat IA com Upload de Foto</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="container">
+    <h1>🤖 Chat IA</h1>
+
+    <!-- Área de conversa -->
+    <div id="chat-box" class="chat-box"></div>
+
+    <!-- Formulário de texto -->
+    <form id="text-form" class="form">
+      <input type="text" id="user-input" placeholder="Digite sua mensagem..." autocomplete="off" />
+      <button type="submit">Enviar</button>
+    </form>
+
+    <!-- Botão de envio de foto -->
+    <label for="photo-input" class="photo-btn">
+      📷 Enviar foto
+    </label>
+    <input type="file" id="photo-input" accept="image/*" style="display:none">
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
