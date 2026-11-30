@@ -204,11 +204,16 @@ Object.assign(window, {
   save,
   renderChat,
   toast,
-  esc,
-  get busy() {
-    return busy;
+  esc
+});
+
+Object.defineProperties(window, {
+  busy: {
+    configurable: true,
+    get: () => busy
   },
-  get ctrl() {
-    return ctrl;
+  ctrl: {
+    configurable: true,
+    get: () => ctrl
   }
 });
