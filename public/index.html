@@ -26,7 +26,7 @@
     <div class="label">Histórico</div>
     <nav id="list"></nav>
 
-    <button id="openSet" class="btn ghost">Configurações</button>
+    <button id="openSet" class="btn ghost">⚙ Configurações</button>
   </aside>
 
   <div id="scrim"></div>
@@ -68,9 +68,7 @@
     </div>
 
     <div class="live-entry">
-      <button id="liveMic" class="btn ghost" type="button">
-        🎙 Conversar com a ASTRA
-      </button>
+      <button id="liveMic" class="btn ghost" type="button">🎙 Conversar com a ASTRA</button>
     </div>
 
     <p class="foot">A ASTRA AI pode cometer erros. Confira informações importantes.</p>
@@ -80,13 +78,11 @@
 <!-- ASTRA LIVE -->
 <section id="live" class="live-screen" hidden aria-label="ASTRA LIVE">
   <div class="live-panel">
-
     <header class="live-header">
       <div class="logo">
         <svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
         ASTRA LIVE
       </div>
-
       <button id="lvEnd" class="icon" aria-label="Encerrar conversa" title="Encerrar">✕</button>
     </header>
 
@@ -94,42 +90,295 @@
       <div id="orb" class="live-orb" data-state="idle" role="button" tabindex="0" aria-label="Interromper resposta da ASTRA">
         <div class="orb-core"></div>
       </div>
-
       <h2 id="lvStatus">Conectando…</h2>
-
       <p id="lvText" aria-live="polite"></p>
     </div>
 
     <div class="live-controls">
-      <button id="lvMute" type="button" aria-pressed="false">
-        🎙 <span id="lvMuteLabel">Silenciar</span>
-      </button>
-      <button id="lvEndBottom" type="button" onclick="document.getElementById('lvEnd').click()">
-        ✕ Encerrar
-      </button>
+      <button id="lvMute" type="button" aria-pressed="false">🎤 <span id="lvMuteLabel">Silenciar</span></button>
+      <button id="lvEndBottom" type="button" onclick="document.getElementById('lvEnd').click()">✕ Encerrar</button>
     </div>
-
   </div>
 </section>
 
+<!-- CONFIGURAÇÕES -->
 <div id="modal" hidden>
-  <div class="card" role="dialog" aria-label="Configurações">
-    <h2>Configurações</h2>
+  <div class="settings-window" role="dialog" aria-modal="true" aria-label="Configurações da ASTRA AI">
 
-    <div class="row">
-      <span>Tema</span>
-      <div class="seg">
-        <button data-theme="dark">Escuro</button>
-        <button data-theme="light">Claro</button>
+    <div class="settings-header">
+      <div>
+        <h2>Configurações</h2>
+        <p>Personalize sua experiência com a ASTRA</p>
+      </div>
+      <button id="closeSet" class="icon" aria-label="Fechar configurações">✕</button>
+    </div>
+
+    <div class="settings-layout">
+      <nav class="settings-nav" aria-label="Categorias de configurações">
+        <button class="settings-tab active" data-tab="appearance">🎨 Aparência</button>
+        <button class="settings-tab" data-tab="language">🌐 Idioma</button>
+        <button class="settings-tab" data-tab="voice">🎙 Voz</button>
+        <button class="settings-tab" data-tab="intelligence">🧠 Inteligência</button>
+        <button class="settings-tab" data-tab="personality">✨ Personalidade</button>
+        <button class="settings-tab" data-tab="privacy">🔒 Privacidade</button>
+        <button class="settings-tab" data-tab="advanced">⚙ Avançado</button>
+      </nav>
+
+      <div class="settings-content">
+
+        <!-- APARÊNCIA -->
+        <section class="settings-page active" data-page="appearance">
+          <h3>Aparência</h3>
+          <p class="settings-description">Escolha como a ASTRA deve aparecer.</p>
+
+          <div class="setting-item">
+            <div>
+              <strong>Tema</strong>
+              <small>Personalize as cores da interface.</small>
+            </div>
+            <select id="setTheme">
+              <option value="dark">Escuro</option>
+              <option value="light">Claro</option>
+              <option value="auto">Automático</option>
+            </select>
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <strong>Animações</strong>
+              <small>Efeitos visuais da interface.</small>
+            </div>
+            <input id="setAnimations" type="checkbox" checked>
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <strong>Interface compacta</strong>
+              <small>Reduzir espaçamentos.</small>
+            </div>
+            <input id="setCompact" type="checkbox">
+          </div>
+        </section>
+
+        <!-- IDIOMA -->
+        <section class="settings-page" data-page="language">
+          <h3>Idioma</h3>
+          <p class="settings-description">Defina o idioma da experiência.</p>
+
+          <div class="setting-item">
+            <div>
+              <strong>Idioma da interface</strong>
+              <small>Idioma dos menus e configurações.</small>
+            </div>
+            <select id="setLanguage">
+              <option value="pt-BR">Português (Brasil)</option>
+              <option value="en">English</option>
+              <option value="es">Español</option>
+              <option value="fr">Français</option>
+              <option value="de">Deutsch</option>
+              <option value="it">Italiano</option>
+              <option value="ja">日本語</option>
+              <option value="ko">한국어</option>
+            </select>
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <strong>Idioma das respostas</strong>
+              <small>Idioma preferido para conversar.</small>
+            </div>
+            <select id="setReplyLanguage">
+              <option value="auto">Detectar automaticamente</option>
+              <option value="pt-BR">Português</option>
+              <option value="en">English</option>
+              <option value="es">Español</option>
+              <option value="fr">Français</option>
+              <option value="de">Deutsch</option>
+              <option value="ja">日本語</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- VOZ -->
+        <section class="settings-page" data-page="voice">
+          <h3>Voz</h3>
+          <p class="settings-description">Personalize a experiência de áudio.</p>
+
+          <div class="setting-item">
+            <div>
+              <strong>Voz da ASTRA</strong>
+              <small>Selecione uma voz disponível.</small>
+            </div>
+            <select id="setVoice">
+              <option value="default">Padrão</option>
+              <option value="female">Feminina</option>
+              <option value="male">Masculina</option>
+            </select>
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <strong>Velocidade da fala</strong>
+              <small>Velocidade da narração.</small>
+            </div>
+            <select id="setVoiceSpeed">
+              <option value="0.8">Lenta</option>
+              <option value="1" selected>Normal</option>
+              <option value="1.2">Rápida</option>
+              <option value="1.5">Muito rápida</option>
+            </select>
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <strong>Volume</strong>
+              <small>Volume da voz.</small>
+            </div>
+            <input id="setVoiceVolume" type="range" min="0" max="100" value="100">
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <strong>Responder por voz</strong>
+              <small>Permitir respostas faladas quando disponíveis.</small>
+            </div>
+            <input id="setVoiceEnabled" type="checkbox" checked>
+          </div>
+          <p class="settings-note">A seleção de vozes adicionais depende da integração com o serviço de áudio.</p>
+        </section>
+
+        <!-- INTELIGÊNCIA -->
+        <section class="settings-page" data-page="intelligence">
+          <h3>Inteligência</h3>
+          <p class="settings-description">Ajuste como a ASTRA responde.</p>
+
+          <div class="setting-item">
+            <div>
+              <strong>Modelo de IA</strong>
+              <small>Modelo utilizado pelo servidor.</small>
+            </div>
+            <select id="setModel">
+              <option value="default">Padrão do servidor</option>
+            </select>
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <strong>Criatividade</strong>
+              <small>Equilíbrio entre criatividade e precisão.</small>
+            </div>
+            <select id="setCreativity">
+              <option value="0.2">Mais precisa</option>
+              <option value="0.7" selected>Equilibrada</option>
+              <option value="1">Criativa</option>
+              <option value="1.3">Muito criativa</option>
+            </select>
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <strong>Tamanho das respostas</strong>
+              <small>Escolha o nível de detalhe.</small>
+            </div>
+            <select id="setLength">
+              <option value="short">Curtas</option>
+              <option value="medium" selected>Equilibradas</option>
+              <option value="long">Detalhadas</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- PERSONALIDADE -->
+        <section class="settings-page" data-page="personality">
+          <h3>Personalidade</h3>
+          <p class="settings-description">Defina o estilo de comunicação da ASTRA.</p>
+
+          <div class="setting-item">
+            <div>
+              <strong>Estilo de resposta</strong>
+              <small>Como a ASTRA deve conversar.</small>
+            </div>
+            <select id="setPersonality">
+              <option value="balanced">Natural</option>
+              <option value="friendly">Amigável</option>
+              <option value="professional">Profissional</option>
+              <option value="teacher">Professor</option>
+              <option value="creative">Criativo</option>
+              <option value="technical">Técnico</option>
+            </select>
+          </div>
+
+          <div class="setting-item vertical">
+            <div>
+              <strong>Instruções personalizadas</strong>
+              <small>Explique como você gostaria que a ASTRA respondesse.</small>
+            </div>
+            <textarea id="setInstructions" rows="4" maxlength="1500" placeholder="Ex.: Explique assuntos difíceis de maneira simples..."></textarea>
+          </div>
+        </section>
+
+        <!-- PRIVACIDADE -->
+        <section class="settings-page" data-page="privacy">
+          <h3>Privacidade e histórico</h3>
+          <p class="settings-description">Controle suas conversas.</p>
+
+          <div class="setting-item">
+            <div>
+              <strong>Salvar histórico</strong>
+              <small>Manter conversas neste dispositivo.</small>
+            </div>
+            <input id="setHistory" type="checkbox" checked>
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <strong>Limpar conversas</strong>
+              <small>Apagar todas as conversas salvas.</small>
+            </div>
+            <button id="wipe" class="btn danger" type="button">Apagar tudo</button>
+          </div>
+        </section>
+
+        <!-- AVANÇADO -->
+        <section class="settings-page" data-page="advanced">
+          <h3>Avançado</h3>
+          <p class="settings-description">Outras preferências da ASTRA AI.</p>
+
+          <div class="setting-item">
+            <div>
+              <strong>Notificações</strong>
+              <small>Permitir avisos da aplicação.</small>
+            </div>
+            <input id="setNotifications" type="checkbox">
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <strong>Enviar com Enter</strong>
+              <small>Usar Enter para enviar mensagens.</small>
+            </div>
+            <input id="setEnterSend" type="checkbox" checked>
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <strong>Versão</strong>
+              <small>ASTRA AI</small>
+            </div>
+            <span class="version-label">1.0</span>
+          </div>
+
+          <button id="resetSettings" class="btn danger" type="button">Restaurar configurações</button>
+        </section>
+
       </div>
     </div>
 
-    <div class="row">
-      <span>Apagar todas as conversas</span>
-      <button id="wipe" class="btn danger">Apagar tudo</button>
+    <div class="settings-footer">
+      <span id="settingsStatus">Suas preferências</span>
+      <button id="saveSettings" class="btn primary" type="button">Salvar configurações</button>
     </div>
 
-    <button id="closeSet" class="btn primary">Fechar</button>
   </div>
 </div>
 
