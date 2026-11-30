@@ -61,6 +61,22 @@ jobs:
 
       - name: Instalar Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      - name: Aceitar todas as licenças do Android SDK
+        run: |
+          SDKM="$(command -v sdkmanager || true)"
+          [ -n "$SDKM" ] || SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          echo "sdkmanager: $SDKM"
+          # "yes" responde "y" a todas as perguntas; sem interação manual
+          yes | "$SDKM" --sdk_root="$ANDROID_HOME" --licenses > /tmp/licencas.log 2>&1 || true
+          tail -n 3 /tmp/licencas.log
+          if ! grep -qi "all sdk package licenses accepted" /tmp/licencas.log; then
+            echo "::warning::Não vi a confirmação de que todas as licenças foram aceitas. Veja o log acima; se a compilação falhar por licença, envie o log."
+          fi
+          ls -1 "$ANDROID_HOME/licenses"
 
       - name: Instalar dependências e criar a plataforma Android (Capacitor)
         run: npm run android:setup
