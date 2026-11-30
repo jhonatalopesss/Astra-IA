@@ -106,3 +106,81 @@ main.empty #hello{animation:in .6s ease both}
   .acts{opacity:1}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* ASTRA LIVE */
+.live-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #f8f7ff;
+  color: #21183b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.live-screen[hidden] {
+  display: none;
+}
+
+.live-panel {
+  width: 100%;
+  max-width: 420px;
+  text-align: center;
+  position: relative;
+}
+
+#lvEnd {
+  position: absolute;
+  top: -50px;
+  right: 0;
+  border: 0;
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  background: #eee9ff;
+  color: #633bd1;
+  font-size: 22px;
+}
+
+.live-orb {
+  width: 170px;
+  height: 170px;
+  margin: 35px auto;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #d9caff, #8b5cf6 55%, #5526b8);
+  box-shadow: 0 0 55px #a78bfa88;
+  animation: astraPulse 2s infinite ease-in-out;
+}
+
+@keyframes astraPulse {
+  50% {
+    transform: scale(1.07);
+    box-shadow: 0 0 80px #8b5cf688;
+  }
+}
+
+.live-panel h2 {
+  font-size: 25px;
+  letter-spacing: 3px;
+}
+
+#lvStatus {
+  color: #796c99;
+}
+
+#lvText {
+  min-height: 65px;
+  margin: 25px 0;
+  line-height: 1.5;
+  color: #35245c;
+}
+
+.live-controls button {
+  border: 0;
+  border-radius: 25px;
+  padding: 13px 24px;
+  background: #7044d5;
+  color: white;
+  font-weight: 600;
+}
