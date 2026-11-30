@@ -662,4 +662,374 @@ input.addEventListener("keydown", (e) => {
   }
 });
 
-$("#form").addEventListener("submit
+$("#form").addEventListener("submit", (e) => {
+  e.preventDefault();
+
+  if (busy) return ctrl?.abort();
+
+ 
+$("#form").addEventListener("submit", (e) => {
+  e.preventDefault();
+
+  if (busy) return ctrl?.abort();
+
+  const t = input.value;
+
+  input.value = "";
+  grow();
+
+  send(t);
+});
+
+/* ---------- sugestões ---------- */
+
+$("#sugs").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+
+  if (!b) return;
+
+  if (b.dataset.q) {
+    send(b.dataset.q);
+  } else {
+    input.value = b.dataset.fill;
+    grow();
+    input.focus();
+  }
+});
+
+/* ---------- ações das mensagens ---------- */
+
+$("#msgs").addEventListener("click", (e) => {
+  const c = cur();
+  const t = e.target;
+
+  if (t.matches("[data-cc]")) {
+    return copy(
+      t.closest(".code").querySelector("code").textContent
+    );
+  }
+
+  const el = t.closest(".msg");
+
+  if (!el || !c) return;
+
+  const i = +el.dataset.i;
+  const m = c.messages[i];
+
+  if (t.matches("[data-copy]")) {
+    copy(m.content);
+  }
+
+  if (t.matches("[data-edit]") && !busy) {
+    el.querySelector(".mwrap").innerHTML = `
+      <div class="edit">
+        <textarea>${esc(m.content)}</textarea>
+        <div>
+          <button class="btn ghost" data-cancel>Cancelar</button>
+          <button class="btn primary" data-save>Salvar e enviar</button>
+        </div>
+      </div>
+    `;
+
+    const ta = el.querySelector("textarea");
+
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
+  if (t.matches("[data-cancel]")) {
+    renderChat(false);
+  }
+
+  if (t.matches("[data-save]")) {
+    const v = el.querySelector("textarea").value.trim();
+
+    if (!v) return;
+
+    c.messages.length = i;
+
+    if (i === 0) {
+      c.title = v.slice(0, 42);
+    }
+
+    send(v);
+  }
+});
+
+/* ---------- histórico ---------- */
+
+$("#list").addEventListener("click", (e) => {
+  const it = e.target.closest(".it");
+
+  if (!it) return;
+
+  if (e.target.matches("[data-del]")) {
+    if (busy && it.dataset.id === st.current) {
+      ctrl?.abort();
+    }
+
+    st.chats = st.chats.filter(
+      (c) => c.id !== it.dataset.id
+    );
+
+    if (st.current === it.dataset.id) {
+      st.current = null;
+    }
+
+    save();
+    renderChat();
+    toast("Conversa apagada");
+  } else {
+    go(it.dataset.id);
+  }
+});
+
+$("#new").addEventListener("click", () => {
+  if (busy) ctrl?.abort();
+
+  st.current = null;
+
+  save();
+  renderChat();
+  closeSide();
+  input.focus();
+});
+
+/* ---------- menu lateral ---------- */
+
+const openSide = () => $(".app").classList.add("open");
+const closeSide = () => $(".app").classList.remove("open");
+
+$("#menu").onclick = openSide;
+$("#scrim").onclick = closeSide;
+
+/* ---------- configurações ---------- */
+
+const settingIds = {
+  setTheme: "theme",
+  setAnimations: "animations",
+  setCompact: "compact",
+  setLanguage: "language",
+  setReplyLanguage: "replyLanguage",
+  setVoice: "voice",
+  setVoiceSpeed: "voiceSpeed",
+  setVoiceVolume: "voiceVolume",
+  setVoiceEnabled: "voiceEnabled",
+  setModel: "model",
+  setCreativity: "creativity",
+  setLength: "length",
+  setPersonality: "personality",
+  setInstructions: "instructions",
+  setHistory: "history",
+  setNotifications: "notifications",
+  setEnterSend: "enterSend"
+};
+
+function loadSettings() {
+  for (const [id, key] of Object.entries(settingIds)) {
+    const el = $("#" + id);
+
+    if (!el) continue;
+
+    if (el.type === "checkbox") {
+      el.checked = !!st.settings[key];
+    } else {
+      el.value = st.settings[key];
+    }
+  }
+}
+
+/* Abrir configurações */
+
+$("#openSet").onclick = () => {
+  $("#modal").hidden = false;
+  closeSide();
+  loadSettings();
+};
+
+/* Fechar configurações */
+
+$("#closeSet").onclick = () => {
+  $("#modal").hidden = true;
+};
+
+$("#modal").addEventListener("click", (e) => {
+  if (e.target.id === "modal") {
+    e.target.hidden = true;
+  }
+});
+
+/* Trocar abas */
+
+document.querySelectorAll(".settings-tab").forEach((tab) => {
+  tab.onclick = () => {
+    document.querySelectorAll(".settings-tab").forEach((b) => {
+      b.classList.remove("active");
+    });
+
+    document.querySelectorAll(".settings-page").forEach((p) => {
+      p.classList.remove("active");
+    });
+
+    tab.classList.add("active");
+
+    document
+      .querySelector(`[data-page="${tab.dataset.tab}"]`)
+      ?.classList.add("active");
+  };
+});
+
+/* Salvar configurações */
+
+$("#saveSettings").onclick = () => {
+  for (const [id, key] of Object.entries(settingIds)) {
+    const el = $("#" + id);
+
+    if (!el) continue;
+
+    st.settings[key] = el.type === "checkbox"
+      ? el.checked
+      : el.value;
+  }
+
+  applySettings();
+  save();
+
+  $("#settingsStatus").textContent = "Configurações salvas!";
+
+  toast("Configurações salvas!");
+};
+
+/* Restaurar configurações */
+
+$("#resetSettings").onclick = () => {
+  st.settings = { ...DEFAULT_SETTINGS };
+
+  loadSettings();
+  applySettings();
+  save();
+
+  $("#settingsStatus").textContent = "Configurações restauradas";
+
+  toast("Configurações restauradas");
+};
+
+/* Alternar tema pelo botão superior */
+
+$("#themeTop").onclick = () => {
+  setTheme(st.theme === "dark" ? "light" : "dark");
+};
+
+/* ---------- apagar histórico ---------- */
+
+$("#wipe").onclick = () => {
+  if (!st.chats.length) {
+    return toast("Não há conversas para apagar");
+  }
+
+  if (!confirm("Apagar todas as conversas? Isso não pode ser desfeito.")) {
+    return;
+  }
+
+  ctrl?.abort();
+
+  st.chats = [];
+  st.current = null;
+
+  save();
+  renderChat();
+
+  $("#modal").hidden = true;
+
+  toast("Histórico apagado");
+};
+
+/* ---------- teclado ---------- */
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    $("#modal").hidden = true;
+    closeSide();
+  }
+});
+
+/* ---------- app Android (Capacitor) ---------- */
+
+const cap = window.Capacitor;
+const native = !!cap?.isNativePlatform?.();
+
+const HIDE_STATUS_BAR = false;
+
+if (native) {
+  const plug = (n) => {
+    try {
+      return cap.Plugins?.[n] || cap.registerPlugin(n);
+    } catch {
+      return null;
+    }
+  };
+
+  const bar = plug("StatusBar");
+  const appPlug = plug("App");
+
+  const style = () => {
+    try {
+      bar?.setStyle({
+        style: st.theme === "dark" ? "DARK" : "LIGHT"
+      });
+
+      if (HIDE_STATUS_BAR) bar?.hide();
+    } catch {}
+  };
+
+  style();
+
+  new MutationObserver(style).observe(
+    document.documentElement,
+    {
+      attributes: true,
+      attributeFilter: ["data-theme"]
+    }
+  );
+
+  appPlug?.addListener("backButton", () => {
+    if (!$("#modal").hidden) {
+      $("#modal").hidden = true;
+    } else if ($(".app").classList.contains("open")) {
+      closeSide();
+    } else if (busy) {
+      ctrl?.abort();
+    } else {
+      appPlug.minimizeApp?.();
+    }
+  });
+
+  if (!window.ASTRA_API_BASE) {
+    toast("Servidor da IA não configurado neste app.");
+  }
+}
+
+/* ---------- inicialização ---------- */
+
+setupImageGenerator();
+renderChat();
+
+/* ---------- integração ASTRA LIVE ---------- */
+
+Object.assign(window, {
+  st,
+  cur,
+  newChat,
+  save,
+  renderChat,
+  toast,
+  esc,
+
+  get busy() {
+    return busy;
+  },
+
+  get ctrl() {
+    return ctrl;
+  }
+});
