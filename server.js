@@ -275,6 +275,102 @@ app.get("/api/health", (_req, res) => {
 
 /* ---------- modelos disponíveis ---------- */
 
+/* ---------- geração de imagens: ASTRA AI ---------- */
+
+const IMAGE_API_KEY = () => process.env.POLLINATIONS_API_KEY;
+
+app.post("/api/images", async (req, res) => {
+  const key = IMAGE_API_KEY();
+
+  if (!key) {
+    return res.status(503).json({
+      error: "Geração de imagens não configurada no Render."
+    });
+  }
+
+  const prompt = clean(req.body?.prompt, 1500);
+
+  if (prompt.length < 3) {
+    return res.status(400).json({
+      error: "Escreva uma descrição para gerar a imagem."
+    });
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 180000);
+
+  try {
+    const response = await fetch(
+      "https://gen.pollinations.ai/v1/images/generations",
+      {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${key}`,
+          "Pollinations-Safe": "sexual,violence"
+        },
+        body: JSON.stringify({
+          model: "black-forest-labs/flux.1-schnell",
+          prompt,
+          size: "1024x1024",
+          n: 1,
+          response_format: "url"
+        })
+      }
+    );
+
+    if (!response.ok) {
+      const details = await response.text();
+
+      console.error(
+        "Pollinations:",
+        response.status,
+        details.slice(0, 1000)
+      );
+
+      return res.status(502).json({
+        error: response.status === 402
+          ? "Créditos insuficientes para gerar imagens."
+          : response.status === 401
+            ? "A chave da Pollinations é inválida."
+            : response.status === 429
+              ? "Limite de geração atingido. Tente mais tarde."
+              : "Não foi possível gerar a imagem."
+      });
+    }
+
+    const result = await response.json();
+    const image = result.data?.[0]?.url;
+
+    if (
+      typeof image !== "string" ||
+      !image.startsWith("https://")
+    ) {
+      return res.status(502).json({
+        error: "A API não retornou um endereço de imagem válido."
+      });
+    }
+
+    return res.json({
+      ok: true,
+      image
+    });
+
+  } catch (error) {
+    console.error("Erro na geração:", error);
+
+    return res.status(500).json({
+      error: error.name === "AbortError"
+        ? "A geração demorou demais. Tente novamente."
+        : "Falha ao conectar ao serviço de imagens."
+    });
+
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+
 app.get("/api/models", (_req, res) => {
   res.json({
     default: AI_MODEL,
