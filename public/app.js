@@ -196,3 +196,19 @@ if (native) {
 }
 
 renderChat();
+// Disponibilizar funções para o ASTRA LIVE
+Object.assign(window, {
+  st,
+  cur,
+  newChat,
+  save,
+  renderChat,
+  toast,
+  esc,
+  get busy() {
+    return busy;
+  },
+  get ctrl() {
+    return ctrl;
+  }
+});
